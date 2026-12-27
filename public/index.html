@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>QabrGIS Islamabad — Live Grave Finder</title>
+<meta name="description" content="Mobile-friendly crowd-sourced graveyard locator for Islamabad powered by Supabase Auth and PostGIS." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg: #F5F7F4;
+    --surface: #FFFFFF;
+    --muted-bg: #ECF0EB;
+    --ink: #182520;
+    --ink-muted: #586962;
+    --border: #D9E1DB;
+    --accent: #2F5D50;
+    --accent-hover: #244A3F;
+    --accent-soft: #E4EFEA;
+    --amber-bg: #FBF3E2;
+    --danger: #B43E38;
+    --danger-bg: #FCECEB;
+    --shadow-sm: 0 1px 3px rgba(20, 32, 27, 0.06);
+    --shadow-md: 0 10px 28px rgba(20, 32, 27, 0.13);
+    --radius: 13px;
+    --font-en: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-ur: "Noto Naskh Arabic", "Jameel Noori Nastaleeq", "Inter", serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { min-height: 100%; font-family: var(--font-en); background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  html[dir="rtl"] body { font-family: var(--font-ur); }
+  button, input, select, textarea { font-family: inherit; color: inherit; }
+
+  .header {
+    position: sticky; top: 0; z-index: 30; background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; background: var(--accent); color: #fff; display: grid; place-items: center; flex-shrink: 0; }
+  .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+  .brand small { display: block; font-size: 11px; color: var(--accent); font-weight: 600; }
+  .hdr-actions { display: flex; align-items: center; gap: 7px; }
+
+  .btn {
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+    padding: 8px 12px; border-radius: 9px; font-size: 13px; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    transition: all 0.15s ease; white-space: nowrap;
+  }
+  .btn:hover { background: var(--muted-bg); }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-danger { background: var(--danger-bg); border-color: #F1C9C6; color: var(--danger); }
+  .btn-danger:hover { background: #F8D8D6; }
+  .btn-sm { padding: 6px 10px; font-size: 12px; border-radius: 7px; }
+  .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+  .container { max-width: 1040px; margin: 0 auto; padding: 16px 14px 88px; display: flex; flex-direction: column; gap: 14px; }
+
+  .search-hero {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 15px;
+    padding: 18px 16px 15px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; gap: 12px;
+  }
+  .hero-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.02em; }
+  .hero-sub { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; }
+
+  .search-box { position: relative; }
+  .search-box svg { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: var(--accent); pointer-events: none; }
+  .search-input {
+    width: 100%; border: 1.5px solid #C8D5CD; background: var(--bg); border-radius: 12px;
+    padding: 13px 40px 13px 42px; font-size: 15.5px; font-weight: 500; outline: none; transition: all 0.15s;
+  }
+  .search-input:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 4px var(--accent-soft); }
+  .clear-btn {
+    position: absolute; inset-inline-end: 10px; top: 50%; transform: translateY(-50%);
+    border: 0; background: var(--muted-bg); color: var(--ink-muted);
+    width: 24px; height: 24px; border-radius: 50%; font-size: 12px; cursor: pointer; display: none; place-items: center;
+  }
+  .clear-btn.show { display: grid; }
+
+  .filter-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink-muted);
+    padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s;
+  }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .chip-try { background: var(--bg); border-style: dashed; color: var(--ink); font-weight: 500; }
+
+  .user-pill { display: inline-flex; align-items: center; gap: 6px; background: var(--accent-soft); color: var(--accent); padding: 4px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 600; }
+
+  .grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 14px; align-items: start; }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }
+  .panel-head { padding: 11px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .panel-head h2 { font-size: 13.5px; font-weight: 700; }
+  .panel-hint { font-size: 11.5px; color: var(--ink-muted); }
+
+  .results-body { padding: 11px; display: flex; flex-direction: column; gap: 9px; max-height: 520px; overflow-y: auto; }
+  .grave-card { border: 1px solid var(--border); border-radius: 11px; padding: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 7px; }
+  .grave-card.active { border-color: var(--accent); background: #F4FAF6; box-shadow: 0 0 0 2px var(--accent-soft); }
+  .gc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .gc-name { font-size: 15px; font-weight: 700; line-height: 1.25; }
+  .gc-ur { font-family: var(--font-ur); font-size: 14.5px; color: var(--ink-muted); margin-top: 1px; }
+  .cem-badge { font-size: 11px; font-weight: 600; background: var(--muted-bg); color: var(--ink); padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+  .owner-badge { font-size: 10.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent); padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+  .gc-meta { font-size: 12.5px; color: var(--ink-muted); display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .gc-meta strong { color: var(--ink); font-weight: 600; }
+  .gc-note { font-size: 12.5px; color: var(--ink); background: var(--bg); padding: 7px 10px; border-radius: 8px; line-height: 1.4; }
+  .gc-actions { display: flex; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 2px; }
+
+  .add-missing-card {
+    border: 1.5px dashed #9AB4A8; background: #F4F9F6; border-radius: 11px;
+    padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .amc-text { flex: 1; min-width: 190px; }
+  .amc-title { font-size: 13.5px; font-weight: 700; color: var(--accent); }
+  .amc-sub { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
+
+  .map-wrap { background: #D4DDD1; position: relative; }
+  .map-svg { width: 100%; height: 390px; display: block; cursor: crosshair; touch-action: manipulation; }
+  .map-footer { padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--border); font-size: 12px; color: var(--ink-muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .backdrop {
+    position: fixed; inset: 0; background: rgba(16, 26, 22, 0.48); backdrop-filter: blur(2px);
+    display: none; align-items: center; justify-content: center; padding: 14px; z-index: 50;
+  }
+  .backdrop.open { display: flex; }
+  .modal { background: var(--surface); border-radius: 14px; border: 1px solid var(--border); width: 100%; max-width: 460px; max-height: 92vh; overflow-y: auto; box-shadow: var(--shadow-md); }
+  .modal-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .modal-head h3 { font-size: 16px; font-weight: 700; }
+  .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+
+  .field-label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-muted); margin-bottom: 5px; }
+  .select, .input, .textarea { width: 100%; border: 1px solid var(--border); background: var(--bg); border-radius: 9px; padding: 10px 12px; font-size: 14px; outline: none; }
+  .select:focus, .input:focus, .textarea:focus { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--muted-bg); padding: 4px; border-radius: 9px; gap: 4px; }
+  .tab-btn { border: 0; background: transparent; padding: 8px; border-radius: 6px; font-size: 13px; font-weight: 600; color: var(--ink-muted); cursor: pointer; }
+  .tab-btn.active { background: var(--surface); color: var(--accent); box-shadow: var(--shadow-sm); }
+
+  .auth-banner { background: var(--amber-bg); border: 1px solid #EAD29B; color: #754E0D; padding: 9px 11px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; }
+  .error-box { background: var(--danger-bg); border: 1px solid #F1C9C6; color: var(--danger); padding: 8px 10px; border-radius: 8px; font-size: 12.5px; display: none; }
+  .coord-pill { background: var(--muted-bg); border-radius: 7px; padding: 7px 10px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+  .fab { display: none; position: fixed; bottom: 18px; inset-inline-end: 18px; z-index: 25; box-shadow: var(--shadow-md); padding: 13px 18px; border-radius: 99px; font-size: 14px; }
+  .toast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(14px);
+    background: #182520; color: #fff; padding: 10px 16px; border-radius: 99px;
+    font-size: 13px; font-weight: 500; opacity: 0; pointer-events: none; transition: all 0.2s; z-index: 60;
+    box-shadow: var(--shadow-md); text-align: center; max-width: 92vw;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 820px) {
+    .grid { grid-template-columns: 1fr; }
+    .results-body { max-height: none; }
+    .map-svg { height: 280px; }
+    .two-col { grid-template-columns: 1fr; }
+    .fab { display: inline-flex; }
+    .brand small { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="header">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 21s-7-5.6-7-11a7 7 0 1 1 14 0c0 5.4-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+    </div>
+    <div>
+      <h1 data-i18n="title">QabrGIS Islamabad</h1>
+      <small id="connBadge">● Connected to live Supabase DB</small>
+    </div>
+  </div>
+  <div class="hdr-actions">
+    <button class="btn btn-sm" id="btnAuth" type="button" data-i18n="signInBtn">Sign In</button>
+    <button class="btn btn-sm" id="btnLang" type="button">اردو</button>
+  </div>
+</header>
+
+<main class="container">
+  <section class="search-hero">
+    <div class="hero-top">
+      <div>
+        <div class="hero-title" data-i18n="heroTitle">Find a loved one's grave in Islamabad</div>
+        <div class="hero-sub" data-i18n="heroSub">Live search across all cemeteries — no login needed to search.</div>
+      </div>
+      <div id="userBadgeWrap"></div>
+    </div>
+
+    <div class="search-box">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input class="search-input" id="searchInput" type="search" autocomplete="off" placeholder="Search name (e.g. Naseem, نسیم اللہ, Aslam)..." />
+      <button class="clear-btn" id="btnClearSearch" type="button" aria-label="Clear search">✕</button>
+    </div>
+
+    <div class="filter-row">
+      <div class="chips" id="cemChips"></div>
+      <div class="chips">
+        <button class="chip chip-try" data-try="Naseem" type="button">Try: Naseem</button>
+        <button class="chip chip-try" data-try="نسیم اللہ" type="button">تجربہ: نسیم اللہ</button>
+        <button class="chip" id="btnMineChip" type="button" style="display:none" data-i18n="myGraves">My Graves</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <section class="panel">
+      <div class="panel-head">
+        <h2 data-i18n="resultsHeading">Matching Graves</h2>
+        <span class="panel-hint" id="resultsCount">Loading...</span>
+      </div>
+      <div class="results-body" id="resultsList"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2 id="mapTitle">H-11 Graveyard (CDA)</h2>
+        <span class="panel-hint" data-i18n="tapMapHint">Tap map to pin a new grave</span>
+      </div>
+      <div class="map-wrap">
+        <svg class="map-svg" id="mapSvg" viewBox="0 0 600 400" aria-label="Graveyard map"></svg>
+      </div>
+      <div class="map-footer">
+        <span id="selectedGraveFoot">—</span>
+        <button class="btn btn-sm btn-primary" id="btnAddTopMap" type="button" data-i18n="addGraveBtn">+ Add Grave</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<button class="btn btn-primary fab" id="btnAddMobile" type="button" data-i18n="addGraveBtn">+ Add Grave</button>
+
+<!-- Auth Modal (REAL Supabase Auth) -->
+<div class="backdrop" id="authModal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 data-i18n="authTitle">Sign In / Sign Up</h3>
+      <button class="btn btn-sm" id="closeAuth" type="button">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="auth-banner" id="authReturnBanner" style="display:none"></div>
+      <div class="error-box" id="authError"></div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tabSignIn" type="button" data-i18n="signInTab">Sign In</button>
+        <button class="tab-btn" id="tabSignUp" type="button" data-i18n="signUpTab">Sign Up</button>
+      </div>
+
+      <form id="authForm" style="display:flex;flex-direction:column;gap:11px;">
+        <div id="nameWrap" style="display:none">
+          <label class="field-label" for="authName" data-i18n="fullNameLbl">Full Name</label>
+          <input class="input" id="authName" placeholder="e.g. Usman Tariq" />
+        </div>
+        <div>
+          <label class="field-label" for="authEmail" data-i18n="emailLbl">Email</label>
+          <input class="input" id="authEmail" type="email" required placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="field-label" for="authPassword" data-i18n="passwordLbl">Password</label>
+          <input class="input" id="authPassword" type="password" required minlength="6" placeholder="Minimum 6 characters" />
+        </div>
+        <button class="btn btn-primary" id="authSubmit" type="submit" style="width:100%;padding:11px">Sign In</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit Grave Modal -->
+<div class="backdrop" id="graveModal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="graveModalTitle">Add Grave</h3>
+      <button class="btn btn-sm" id="closeGrave" type="button">✕</button>
+    </div>
+    <form class="modal-body" id="graveForm">
+      <div class="error-box" id="graveError"></div>
+      <div>
+        <label class="field-label" for="gfCemetery" data-i18n="qabristanLbl">Qabristan *</label>
+        <select class="select" id="gfCemetery"></select>
+      </div>
+      <div>
+        <label class="field-label" data-i18n="spotLbl">GPS Coordinates</label>
+        <div class="coord-pill">
+          <span id="gfCoordText">—</span>
+          <button class="btn btn-sm" id="btnUseGps" type="button">Use My GPS</button>
+        </div>
+      </div>
+      <div class="two-col">
+        <div>
+          <label class="field-label" for="gfNameEn" data-i18n="nameEnLbl">Name (English) *</label>
+          <input class="input" id="gfNameEn" required placeholder="e.g. Naseemullah" />
+        </div>
+        <div>
+          <label class="field-label" for="gfNameUr" data-i18n="nameUrLbl">Name (Urdu)</label>
+          <input class="input" id="gfNameUr" dir="rtl" placeholder="نسیم اللہ" />
+        </div>
+      </div>
+      <div class="two-col">
+        <div>
+          <label class="field-label" for="gfFather" data-i18n="fatherLbl">Father / Husband Name</label>
+          <input class="input" id="gfFather" placeholder="e.g. Fazal Karim" />
+        </div>
+        <div>
+          <label class="field-label" for="gfYear" data-i18n="yearLbl">Death Year</label>
+          <input class="input" id="gfYear" type="number" min="1900" max="2026" placeholder="2016" />
+        </div>
+      </div>
+      <div>
+        <label class="field-label" for="gfNote" data-i18n="noteLbl">Landmark / Directions</label>
+        <textarea class="textarea" id="gfNote" rows="2" placeholder="e.g. 3rd row behind neem tree, near paved path"></textarea>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn" id="cancelGrave" type="button" data-i18n="cancel">Cancel</button>
+        <button class="btn btn-primary" id="saveGraveBtn" type="submit" data-i18n="saveGrave">Save Grave</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const SUPABASE_URL = "https://llndcyyaurejxddlncjd.supabase.co";
+const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImxsbmRjeXlhdXJlanhkZGxuY2pkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgzNDk5OTcsImV4cCI6MjExMzkyNTk5N30.IoDSFrZRbwDHgInJ-F83neqaaiP3d3mPn1F0At_oXpI";
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const I18N = {
+  en: {
+    title: "QabrGIS Islamabad", signInBtn: "Sign In", signOutBtn: "Sign Out",
+    heroTitle: "Find a loved one's grave in Islamabad",
+    heroSub: "Live search across all cemeteries — no login needed to search.",
+    searchPh: "Search name (e.g. Naseem, نسیم اللہ, Aslam)...",
+    allCems: "All Qabristans", myGraves: "My Graves", resultsHeading: "Matching Graves",
+    tapMapHint: "Tap map to pin a new grave", addGraveBtn: "+ Add Grave",
+    authTitle: "Sign In / Sign Up", signInTab: "Sign In", signUpTab: "Sign Up",
+    fullNameLbl: "Full Name", emailLbl: "Email", passwordLbl: "Password",
+    addGraveTitle: "Add Grave", editGraveTitle: "Edit My Grave", qabristanLbl: "Qabristan *",
+    spotLbl: "GPS Coordinates", nameEnLbl: "Name (English) *", nameUrLbl: "Name (Urdu)",
+    fatherLbl: "Father / Husband Name", yearLbl: "Death Year", noteLbl: "Landmark / Directions",
+    cancel: "Cancel", saveGrave: "Save Grave", updateGrave: "Save Changes",
+    locateBtn: "Show on Map", shareBtn: "Share", editBtn: "Edit", removeBtn: "Remove",
+    addedByYou: "Added by you", fatherPrefix: "S/O · W/O",
+    missingZero: (q) => q ? `No grave found for "${q}"` : "No graves match your filter",
+    missingSome: (q) => q ? `Don't see your "${q}" in this list?` : "Can't find your loved one?",
+    missingSub: "Add the grave to the live database so everyone can find it.",
+    addMissingBtn: (q) => q ? `+ Add "${q}"` : "+ Add Grave",
+    authReturnMsg: (q) => q ? `Sign up or sign in — we'll open Add Grave with "${q}" ready!` : "Sign up or sign in to add or manage your graves."
+  },
+  ur: {
+    title: "قبر جی آئی ایس اسلام آباد", signInBtn: "سائن ان", signOutBtn: "سائن آؤٹ",
+    heroTitle: "اسلام آباد میں اپنے پیاروں کی قبر تلاش کریں",
+    heroSub: "لائیو ڈیٹا بیس سے تمام قبرستانوں میں تلاش کریں — سرچ کے لیے لاگ اِن ضروری نہیں۔",
+    searchPh: "نام لکھیں (مثلاً: نسیم، نسیم اللہ، اسلم)...",
+    allCems: "تمام قبرستان", myGraves: "میری قبریں", resultsHeading: "ملتے جلتے نام",
+    tapMapHint: "نئی قبر کے لیے نقشے پر ٹیپ کریں", addGraveBtn: "+ قبر شامل کریں",
+    authTitle: "سائن ان / سائن اپ", signInTab: "سائن ان", signUpTab: "سائن اپ",
+    fullNameLbl: "پورا نام", emailLbl: "ای میل", passwordLbl: "پاس ورڈ",
+    addGraveTitle: "نئی قبر شامل کریں", editGraveTitle: "اپنی قبر میں تبدیلی کریں", qabristanLbl: "قبرستان منتخب کریں *",
+    spotLbl: "جی پی ایس لوکیشن", nameEnLbl: "نام (انگلش) *", nameUrLbl: "نام (اردو)",
+    fatherLbl: "والد یا شوہر کا نام", yearLbl: "سالِ وفات", noteLbl: "ارد گرد کی نشانی",
+    cancel: "منسوخ", saveGrave: "محفوظ کریں", updateGrave: "تبدیلی محفوظ کریں",
+    locateBtn: "نقشے پر دیکھیں", shareBtn: "شیئر", editBtn: "ترمیم", removeBtn: "ہٹائیں",
+    addedByYou: "آپ کی شامل کردہ", fatherPrefix: "ولد / زوجہ",
+    missingZero: (q) => q ? `"${q}" کے لیے ابھی کوئی ریکارڈ نہیں ملا` : "کوئی قبر موجود نہیں",
+    missingSome: (q) => q ? `کیا آپ کے "${q}" اس لسٹ میں شامل نہیں؟` : "کیا آپ کے عزیز اس لسٹ میں نہیں؟",
+    missingSub: "قبر لائیو ڈیٹا بیس میں شامل کریں تاکہ سب لوگ آسانی سے ڈھونڈ سکیں۔",
+    addMissingBtn: (q) => q ? `+ "${q}" کی قبر شامل کریں` : "+ قبر شامل کریں",
+    authReturnMsg: (q) => q ? `سائن اپ یا سائن ان کریں — اس کے فوراً بعد "${q}" فارم میں پہلے سے لکھا ہوگا!` : "قبر شامل یا ہٹانے کے لیے سائن ان کریں۔"
+  }
+};
+
+const state = {
+  lang: "en",
+  query: "",
+  cemFilter: "all",
+  mapCem: "h-11-islamabad",
+  mineOnly: false,
+  selectedId: null,
+  authMode: "signin",
+  pendingAdd: null,
+  editingId: null,
+  activeSpot: null,
+  user: null,
+  cemeteries: [],
+  graves: []
+};
+
+const t = (k) => I18N[state.lang][k] ?? I18N.en[k] ?? k;
+const isUrduText = (str) => /[\u0600-\u06FF]/.test(str || "");
+const getCem = (slug) => state.cemeteries.find((c) => c.slug === slug) || state.cemeteries[0] || { slug: "h-11-islamabad", name_en: "H-11 Graveyard", name_ur: "ایچ 11 قبرستان" };
+
+const CEM_CENTERS = {
+  "h-11-islamabad": { lat: 33.66341, lng: 73.01350 },
+  "h-8-islamabad": { lat: 33.68600, lng: 73.06350 },
+  "pandoriyan-model": { lat: 33.61942, lng: 73.11210 },
+  "humak-islamabad": { lat: 33.53080, lng: 73.11830 }
+};
+
+function latLngToSvg(lat, lng, slug) {
+  const c = CEM_CENTERS[slug] || CEM_CENTERS["h-11-islamabad"];
+  const x = Math.max(48, Math.min(552, 300 + (lng - c.lng) / 0.000005));
+  const y = Math.max(48, Math.min(345, 200 - (lat - c.lat) / 0.000004));
+  return { x, y };
+}
+function svgToLatLng(x, y, slug) {
+  const c = CEM_CENTERS[slug] || CEM_CENTERS["h-11-islamabad"];
+  return {
+    lat: +(c.lat + (200 - y) * 0.000004).toFixed(6),
+    lng: +(c.lng + (x - 300) * 0.000005).toFixed(6)
+  };
+}
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove("show"), 2800);
+}
+
+async function loadCemeteries() {
+  const { data, error } = await sb.from("cemeteries").select("id, slug, name_en, name_ur").order("name_en");
+  if (error) {
+    document.getElementById("connBadge").textContent = "● Offline / error";
+    showToast("Error loading cemeteries: " + error.message);
+    return;
+  }
+  state.cemeteries = data || [];
+  if (state.cemeteries.length && !state.cemeteries.some((c) => c.slug === state.mapCem)) {
+    state.mapCem = state.cemeteries[0].slug;
+  }
+}
+
+async function fetchGraves() {
+  const { data, error } = await sb.rpc("search_graves", {
+    q: state.query.trim() || null,
+    cemetery_slug: state.cemFilter === "all" ? null : state.cemFilter,
+    limit_n: 50,
+    offset_n: 0
+  });
+  if (error) {
+    showToast("Search error: " + error.message);
+    return;
+  }
+  let rows = data || [];
+  if (state.mineOnly && state.user) {
+    rows = rows.filter((g) => g.submitted_by === state.user.id);
+  }
+  state.graves = rows;
+  if (!state.selectedId && rows.length) state.selectedId = rows[0].id;
+  renderResults();
+  renderMap();
+}
+
+function renderStatic() {
+  document.documentElement.lang = state.lang;
+  document.documentElement.dir = state.lang === "ur" ? "rtl" : "ltr";
+  document.getElementById("btnLang").textContent = state.lang === "ur" ? "English" : "اردو";
+  document.getElementById("searchInput").placeholder = t("searchPh");
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const v = t(el.dataset.i18n);
+    if (typeof v === "string") el.textContent = v;
+  });
+  document.getElementById("btnClearSearch").classList.toggle("show", Boolean(state.query));
+
+  const btnAuth = document.getElementById("btnAuth");
+  const badgeWrap = document.getElementById("userBadgeWrap");
+  const mineChip = document.getElementById("btnMineChip");
+  if (state.user) {
+    btnAuth.textContent = t("signOutBtn");
+    const display = state.user.user_metadata?.full_name || state.user.email.split("@")[0];
+    badgeWrap.innerHTML = `<span class="user-pill">● ${display}</span>`;
+    mineChip.style.display = "inline-flex";
+    mineChip.classList.toggle("active", state.mineOnly);
+  } else {
+    btnAuth.textContent = t("signInBtn");
+    badgeWrap.innerHTML = "";
+    mineChip.style.display = "none";
+    state.mineOnly = false;
+  }
+
+  const chips = document.getElementById("cemChips");
+  chips.innerHTML = [
+    `<button class="chip ${state.cemFilter === "all" ? "active" : ""}" data-cf="all" type="button">${t("allCems")}</button>`,
+    ...state.cemeteries.map((c) =>
+      `<button class="chip ${state.cemFilter === c.slug ? "active" : ""}" data-cf="${c.slug}" type="button">${state.lang === "ur" ? c.name_ur : c.name_en}</button>`
+    )
+  ].join("");
+  chips.querySelectorAll("[data-cf]").forEach((b) => {
+    b.onclick = () => {
+      state.cemFilter = b.dataset.cf;
+      if (state.cemFilter !== "all") state.mapCem = state.cemFilter;
+      renderStatic();
+      fetchGraves();
+    };
+  });
+}
+
+function renderResults() {
+  const list = document.getElementById("resultsList");
+  const items = state.graves;
+  const qClean = state.query.trim();
+  document.getElementById("resultsCount").textContent = `${items.length}`;
+
+  let html = "";
+  for (const g of items) {
+    const cem = getCem(g.cemetery_slug_out);
+    const isMine = state.user && g.submitted_by === state.user.id;
+    const isSel = g.id === state.selectedId;
+    html += `
+      <article class="grave-card ${isSel ? "active" : ""}">
+        <div class="gc-top">
+          <div>
+            <div class="gc-name">${g.deceased_name_en}</div>
+            ${g.deceased_name_ur ? `<div class="gc-ur">${g.deceased_name_ur}</div>` : ""}
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">
+            <span class="cem-badge">${state.lang === "ur" ? cem.name_ur : cem.name_en}</span>
+            ${isMine ? `<span class="owner-badge">${t("addedByYou")}</span>` : ""}
+          </div>
+        </div>
+        <div class="gc-meta">
+          <span>${t("fatherPrefix")}: <strong>${g.father_or_husband_name || "—"}</strong></span>
+          <span>·</span>
+          <span><strong>${g.death_year || "—"}</strong></span>
+        </div>
+        ${g.landmark_hint ? `<div class="gc-note">${g.landmark_hint}</div>` : ""}
+        <div class="gc-actions">
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" data-locate="${g.id}" type="button">${t("locateBtn")}</button>
+            <button class="btn btn-sm" data-share="${g.id}" type="button">${t("shareBtn")}</button>
+          </div>
+          ${isMine ? `
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" data-edit="${g.id}" type="button">${t("editBtn")}</button>
+            <button class="btn btn-sm btn-danger" data-del="${g.id}" type="button">${t("removeBtn")}</button>
+          </div>` : ""}
+        </div>
+      </article>`;
+  }
+
+  const missingTitle = items.length === 0 ? t("missingZero")(qClean) : t("missingSome")(qClean);
+  html += `
+    <div class="add-missing-card">
+      <div class="amc-text">
+        <div class="amc-title">${missingTitle}</div>
+        <div class="amc-sub">${t("missingSub")}</div>
+      </div>
+      <button class="btn btn-primary" id="btnAddMissing" type="button">${t("addMissingBtn")(qClean)}</button>
+    </div>`;
+
+  list.innerHTML = html;
+  document.getElementById("btnAddMissing").onclick = () => startAddGraveFlow(qClean);
+
+  list.querySelectorAll("[data-locate]").forEach((b) => {
+    b.onclick = () => {
+      const g = state.graves.find((x) => x.id === b.dataset.locate);
+      if (!g) return;
+      state.selectedId = g.id;
+      state.mapCem = g.cemetery_slug_out;
+      renderResults();
+      renderMap();
+    };
+  });
+  list.querySelectorAll("[data-share]").forEach((b) => {
+    b.onclick = () => {
+      const g = state.graves.find((x) => x.id === b.dataset.share);
+      if (!g) return;
+      const msg = `${g.deceased_name_en} (${getCem(g.cemetery_slug_out).name_en}) — https://maps.google.com/?q=${g.lat},${g.lng}`;
+      navigator.clipboard?.writeText(msg).catch(() => {});
+      showToast("Google Maps share link copied!");
+    };
+  });
+  list.querySelectorAll("[data-edit]").forEach((b) => {
+    b.onclick = () => {
+      const g = state.graves.find((x) => x.id === b.dataset.edit);
+      if (g) openEditGraveModal(g);
+    };
+  });
+  list.querySelectorAll("[data-del]").forEach((b) => {
+    b.onclick = async () => {
+      const g = state.graves.find((x) => x.id === b.dataset.del);
+      if (!g) return;
+      const { error } = await sb.from("graves").delete().eq("id", g.id);
+      if (error) { showToast("Delete failed: " + error.message); return; }
+      showToast(`Removed "${g.deceased_name_en}"`);
+      if (state.selectedId === g.id) state.selectedId = null;
+      fetchGraves();
+    };
+  });
+}
+
+function renderMap() {
+  const cem = getCem(state.mapCem);
+  document.getElementById("mapTitle").textContent = state.lang === "ur" ? cem.name_ur : cem.name_en;
+  const pins = state.graves.filter((g) => g.cemetery_slug_out === state.mapCem);
+  const svg = document.getElementById("mapSvg");
+  let s = `
+    <rect x="0" y="0" width="600" height="400" fill="#D4DDD1"/>
+    <rect x="30" y="28" width="540" height="344" rx="14" fill="#E8EEE6" stroke="#2F5D50" stroke-width="2" stroke-dasharray="6 4"/>
+    <rect x="288" y="34" width="24" height="332" fill="#E2DDD2"/>
+    <rect x="36" y="192" width="528" height="18" fill="#E2DDD2"/>
+    <rect x="274" y="358" width="52" height="20" rx="5" fill="#182520"/>
+    <text x="300" y="372" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">GATE</text>
+  `;
+  for (const g of pins) {
+    const pt = latLngToSvg(g.lat, g.lng, g.cemetery_slug_out);
+    const isSel = g.id === state.selectedId;
+    const isMine = state.user && g.submitted_by === state.user.id;
+    s += `<g class="pin" data-pin="${g.id}" style="cursor:pointer" transform="translate(${pt.x}, ${pt.y})">
+      ${isSel ? `<circle r="20" fill="rgba(180,62,56,0.18)"/>` : ""}
+      <circle r="${isSel ? 9.5 : 7.5}" fill="${isSel ? "#B43E38" : isMine ? "#1F6F54" : "#2F5D50"}" stroke="#fff" stroke-width="2"/>
+      <text y="-13" text-anchor="middle" font-size="10.5" font-weight="700" fill="#182520" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">${g.deceased_name_en.split(" ").slice(0,2).join(" ")}</text>
+    </g>`;
+  }
+  svg.innerHTML = s;
+  svg.querySelectorAll(".pin").forEach((el) => {
+    el.onclick = (e) => { e.stopPropagation(); state.selectedId = el.dataset.pin; renderResults(); renderMap(); };
+  });
+  const sel = state.graves.find((g) => g.id === state.selectedId);
+  document.getElementById("selectedGraveFoot").textContent = sel ? `${sel.deceased_name_en} · ${sel.lat.toFixed(5)}, ${sel.lng.toFixed(5)}` : `${pins.length} pins in ${cem.name_en}`;
+}
+
+function startAddGraveFlow(prefillName = "", spot = null) {
+  const slug = state.cemFilter !== "all" ? state.cemFilter : state.mapCem;
+  const fallback = CEM_CENTERS[slug] || CEM_CENTERS["h-11-islamabad"];
+  const chosenSpot = spot || { lat: fallback.lat, lng: fallback.lng };
+  if (!state.user) {
+    state.pendingAdd = { prefillName, spot: chosenSpot, cem: slug };
+    openAuthModal("signup", prefillName);
+    return;
+  }
+  openAddGraveModal(prefillName, chosenSpot, slug);
+}
+
+function openAuthModal(mode = "signin", returnName = "") {
+  state.authMode = mode;
+  document.getElementById("authError").style.display = "none";
+  document.getElementById("tabSignIn").classList.toggle("active", mode === "signin");
+  document.getElementById("tabSignUp").classList.toggle("active", mode === "signup");
+  document.getElementById("nameWrap").style.display = mode === "signup" ? "block" : "none";
+  document.getElementById("authName").required = mode === "signup";
+  document.getElementById("authSubmit").textContent = mode === "signup" ? t("signUpTab") : t("signInTab");
+  const banner = document.getElementById("authReturnBanner");
+  if (state.pendingAdd) { banner.style.display = "block"; banner.textContent = t("authReturnMsg")(returnName || state.pendingAdd.prefillName); }
+  else { banner.style.display = "none"; }
+  document.getElementById("authModal").classList.add("open");
+}
+
+function populateCemSelect(selectedSlug) {
+  document.getElementById("gfCemetery").innerHTML = state.cemeteries.map((c) =>
+    `<option value="${c.slug}" ${c.slug === selectedSlug ? "selected" : ""}>${state.lang === "ur" ? c.name_ur : c.name_en}</option>`
+  ).join("");
+}
+
+function openAddGraveModal(prefillName = "", spot, cemSlug) {
+  state.editingId = null;
+  state.activeSpot = spot;
+  document.getElementById("graveError").style.display = "none";
+  populateCemSelect(cemSlug);
+  document.getElementById("graveModalTitle").textContent = t("addGraveTitle");
+  document.getElementById("saveGraveBtn").textContent = t("saveGrave");
+  if (isUrduText(prefillName)) { document.getElementById("gfNameUr").value = prefillName; document.getElementById("gfNameEn").value = ""; }
+  else { document.getElementById("gfNameEn").value = prefillName; document.getElementById("gfNameUr").value = ""; }
+  document.getElementById("gfFather").value = "";
+  document.getElementById("gfYear").value = "";
+  document.getElementById("gfNote").value = "";
+  document.getElementById("gfCoordText").textContent = `${spot.lat}, ${spot.lng}`;
+  document.getElementById("graveModal").classList.add("open");
+}
+
+function openEditGraveModal(g) {
+  state.editingId = g.id;
+  state.activeSpot = { lat: g.lat, lng: g.lng };
+  document.getElementById("graveError").style.display = "none";
+  populateCemSelect(g.cemetery_slug_out);
+  document.getElementById("graveModalTitle").textContent = t("editGraveTitle");
+  document.getElementById("saveGraveBtn").textContent = t("updateGrave");
+  document.getElementById("gfNameEn").value = g.deceased_name_en || "";
+  document.getElementById("gfNameUr").value = g.deceased_name_ur || "";
+  document.getElementById("gfFather").value = g.father_or_husband_name || "";
+  document.getElementById("gfYear").value = g.death_year || "";
+  document.getElementById("gfNote").value = g.landmark_hint || "";
+  document.getElementById("gfCoordText").textContent = `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`;
+  document.getElementById("graveModal").classList.add("open");
+}
+
+// Events
+let searchTimer;
+document.getElementById("btnLang").onclick = () => { state.lang = state.lang === "en" ? "ur" : "en"; renderStatic(); renderResults(); renderMap(); };
+document.getElementById("searchInput").oninput = (e) => {
+  state.query = e.target.value;
+  renderStatic();
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(fetchGraves, 180);
+};
+document.getElementById("btnClearSearch").onclick = () => { state.query = ""; document.getElementById("searchInput").value = ""; renderStatic(); fetchGraves(); };
+document.querySelectorAll("[data-try]").forEach((b) => {
+  b.onclick = () => { state.query = b.dataset.try; state.cemFilter = "all"; document.getElementById("searchInput").value = state.query; renderStatic(); fetchGraves(); };
+});
+document.getElementById("btnMineChip").onclick = () => { state.mineOnly = !state.mineOnly; renderStatic(); fetchGraves(); };
+document.getElementById("btnAddTopMap").onclick = () => startAddGraveFlow(state.query.trim());
+document.getElementById("btnAddMobile").onclick = () => startAddGraveFlow(state.query.trim());
+
+document.getElementById("mapSvg").addEventListener("click", (e) => {
+  const svg = document.getElementById("mapSvg");
+  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+  startAddGraveFlow(state.query.trim(), svgToLatLng(p.x, p.y, state.mapCem));
+});
+
+document.getElementById("btnUseGps").onclick = () => {
+  if (!navigator.geolocation) { showToast("GPS not available on this device."); return; }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      state.activeSpot = { lat: +pos.coords.latitude.toFixed(6), lng: +pos.coords.longitude.toFixed(6) };
+      document.getElementById("gfCoordText").textContent = `${state.activeSpot.lat}, ${state.activeSpot.lng}`;
+      showToast("GPS coordinates captured!");
+    },
+    () => showToast("Could not get GPS — tap map instead.")
+  );
+};
+
+document.getElementById("btnAuth").onclick = async () => {
+  if (state.user) { await sb.auth.signOut(); showToast("Signed out"); }
+  else { state.pendingAdd = null; openAuthModal("signin"); }
+};
+document.getElementById("tabSignIn").onclick = () => openAuthModal("signin");
+document.getElementById("tabSignUp").onclick = () => openAuthModal("signup");
+document.getElementById("closeAuth").onclick = () => { state.pendingAdd = null; document.getElementById("authModal").classList.remove("open"); };
+document.getElementById("closeGrave").onclick = () => document.getElementById("graveModal").classList.remove("open");
+document.getElementById("cancelGrave").onclick = () => document.getElementById("graveModal").classList.remove("open");
+
+document.getElementById("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("authError");
+  errBox.style.display = "none";
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+  const fullName = document.getElementById("authName").value.trim();
+  const submitBtn = document.getElementById("authSubmit");
+  submitBtn.disabled = true;
+
+  try {
+    if (state.authMode === "signup") {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: fullName } } });
+      if (error) throw error;
+      if (!data.session) {
+        showToast("Check your email to confirm your account, then sign in!");
+        document.getElementById("authModal").classList.remove("open");
+        return;
+      }
+      state.user = data.user;
+      showToast("Account created in Supabase!");
+    } else {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      state.user = data.user;
+      showToast("Signed in!");
+    }
+    document.getElementById("authModal").classList.remove("open");
+    e.target.reset();
+    renderStatic();
+    fetchGraves();
+    if (state.pendingAdd) {
+      const pa = state.pendingAdd; state.pendingAdd = null;
+      openAddGraveModal(pa.prefillName, pa.spot, pa.cem);
+    }
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+document.getElementById("graveForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errBox = document.getElementById("graveError");
+  errBox.style.display = "none";
+  if (!state.user) return;
+  const slug = document.getElementById("gfCemetery").value;
+  const cem = state.cemeteries.find((c) => c.slug === slug);
+  if (!cem) { errBox.textContent = "Invalid cemetery"; errBox.style.display = "block"; return; }
+
+  const payload = {
+    cemetery_id: cem.id,
+    deceased_name_en: document.getElementById("gfNameEn").value.trim(),
+    deceased_name_ur: document.getElementById("gfNameUr").value.trim() || null,
+    father_or_husband_name: document.getElementById("gfFather").value.trim() || null,
+    death_year: parseInt(document.getElementById("gfYear").value, 10) || null,
+    landmark_notes_en: document.getElementById("gfNote").value.trim() || null,
+    landmark_notes_ur: document.getElementById("gfNote").value.trim() || null
+  };
+
+  try {
+    if (state.editingId) {
+      const { error } = await sb.from("graves").update(payload).eq("id", state.editingId);
+      if (error) throw error;
+      showToast("Updated in Supabase!");
+      state.editingId = null;
+    } else {
+      const shortCode = "g" + Math.random().toString(36).slice(2, 9);
+      const { error } = await sb.from("graves").insert({
+        ...payload,
+        short_code: shortCode,
+        exact_point: `POINT(${state.activeSpot.lng} ${state.activeSpot.lat})`,
+        accuracy_source: "community_pin",
+        verification_status: "approved",
+        visibility: "public",
+        submitted_by: state.user.id
+      });
+      if (error) throw error;
+      showToast("Saved live to Supabase — everyone can search it!");
+    }
+    document.getElementById("graveModal").classList.remove("open");
+    e.target.reset();
+    state.mapCem = slug;
+    fetchGraves();
+  } catch (err) {
+    errBox.textContent = err.message;
+    errBox.style.display = "block";
+  }
+});
+
+// Boot
+sb.auth.onAuthStateChange((_ev, session) => {
+  state.user = session?.user || null;
+  renderStatic();
+  fetchGraves();
+});
+
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  state.user = session?.user || null;
+  await loadCemeteries();
+  renderStatic();
+  await fetchGraves();
+})();
+</script>
+</body>
+</html>
