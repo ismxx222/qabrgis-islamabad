@@ -121,8 +121,17 @@
   .amc-sub { font-size: 12px; color: var(--ink-muted); margin-top: 2px; }
 
   .map-wrap { background: #D4DDD1; position: relative; }
-  .map-svg { width: 100%; height: 390px; display: block; cursor: crosshair; touch-action: manipulation; }
+  .map-svg { width: 100%; height: 390px; display: block; cursor: crosshair; touch-action: none; user-select: none; }
   .map-footer { padding: 10px 14px; background: var(--surface); border-top: 1px solid var(--border); font-size: 12px; color: var(--ink-muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .route-info-pill {
+    position: absolute; top: 10px; inset-inline-start: 10px;
+    background: rgba(24, 37, 32, 0.92); color: #fff; padding: 6px 11px; border-radius: 99px;
+    font-size: 11.5px; font-weight: 600; display: none; align-items: center; gap: 6px;
+    box-shadow: var(--shadow-sm); pointer-events: none; z-index: 4;
+  }
+  .route-info-pill.show { display: inline-flex; }
+  @keyframes routeFlow { to { stroke-dashoffset: -24; } }
+  .route-animated { animation: routeFlow 1.1s linear infinite; }
 
   .backdrop {
     position: fixed; inset: 0; background: rgba(16, 26, 22, 0.48); backdrop-filter: blur(2px);
@@ -225,11 +234,15 @@
         <span class="panel-hint" data-i18n="tapMapHint">Tap map to pin a new grave</span>
       </div>
       <div class="map-wrap">
+        <div class="route-info-pill" id="routeInfoPill"></div>
         <svg class="map-svg" id="mapSvg" viewBox="0 0 600 400" aria-label="Graveyard map"></svg>
       </div>
       <div class="map-footer">
         <span id="selectedGraveFoot">—</span>
-        <button class="btn btn-sm btn-primary" id="btnAddTopMap" type="button" data-i18n="addGraveBtn">+ Add Grave</button>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <a class="btn btn-sm" id="btnGoogleDir" target="_blank" rel="noopener" style="display:none;text-decoration:none;">Directions ↗</a>
+          <button class="btn btn-sm btn-primary" id="btnAddTopMap" type="button" data-i18n="addGraveBtn">+ Add Grave</button>
+        </div>
       </div>
     </section>
   </div>
@@ -389,7 +402,8 @@ const state = {
   activeSpot: null,
   user: null,
   cemeteries: [],
-  graves: []
+  graves: [],
+  userSvgPos: { x: 300, y: 350 }
 };
 
 const t = (k) => I18N[state.lang][k] ?? I18N.en[k] ?? k;
@@ -597,35 +611,155 @@ function renderResults() {
   });
 }
 
+function buildWalkwayRoute(start, target) {
+  // Route cleanly along Main Paved Path (x=300) and Cross Walkway (y=201)
+  const mainX = 300;
+  const crossY = 201;
+  const pts = [{ x: start.x, y: start.y }];
+
+  // Step 1: snap horizontally to main paved path if not already near it
+  if (Math.abs(start.x - mainX) > 10) {
+    // If start and target are on same vertical half, use direct row turn via mainX
+    pts.push({ x: mainX, y: start.y });
+  }
+  // Step 2: travel along main paved path to the target's row latitude (y)
+  pts.push({ x: mainX, y: target.y });
+  // Step 3: turn onto the grave's row straight to the grave pin
+  if (Math.abs(target.x - mainX) > 6) {
+    pts.push({ x: target.x, y: target.y });
+  }
+
+  // Deduplicate very close consecutive points
+  const clean = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = clean[clean.length - 1];
+    if (Math.hypot(pts[i].x - prev.x, pts[i].y - prev.y) > 4) clean.push(pts[i]);
+  }
+  // Compute total path length in pixels and meters (~0.35m per SVG px in pilot block)
+  let pxLen = 0;
+  for (let i = 1; i < clean.length; i++) {
+    pxLen += Math.hypot(clean[i].x - clean[i - 1].x, clean[i].y - clean[i - 1].y);
+  }
+  return { points: clean, meters: Math.max(2, Math.round(pxLen * 0.35)) };
+}
+
 function renderMap() {
   const cem = getCem(state.mapCem);
   document.getElementById("mapTitle").textContent = state.lang === "ur" ? cem.name_ur : cem.name_en;
   const pins = state.graves.filter((g) => g.cemetery_slug_out === state.mapCem);
+  const sel = state.graves.find((g) => g.id === state.selectedId && g.cemetery_slug_out === state.mapCem) || pins[0] || null;
   const svg = document.getElementById("mapSvg");
+
   let s = `
+    <defs>
+      <marker id="routeArrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+        <path d="M0,0 L7,3.5 L0,7 z" fill="#2563EB"/>
+      </marker>
+    </defs>
+    <!-- Ground -->
     <rect x="0" y="0" width="600" height="400" fill="#D4DDD1"/>
+    <!-- Cemetery Boundary -->
     <rect x="30" y="28" width="540" height="344" rx="14" fill="#E8EEE6" stroke="#2F5D50" stroke-width="2" stroke-dasharray="6 4"/>
-    <rect x="288" y="34" width="24" height="332" fill="#E2DDD2"/>
-    <rect x="36" y="192" width="528" height="18" fill="#E2DDD2"/>
-    <rect x="274" y="358" width="52" height="20" rx="5" fill="#182520"/>
-    <text x="300" y="372" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">GATE</text>
+    <!-- Subtle Row Guides -->
+    <line x1="48" y1="95" x2="552" y2="95" stroke="#D5DED3" stroke-width="1"/>
+    <line x1="48" y1="145" x2="552" y2="145" stroke="#D5DED3" stroke-width="1"/>
+    <line x1="48" y1="255" x2="552" y2="255" stroke="#D5DED3" stroke-width="1"/>
+    <line x1="48" y1="305" x2="552" y2="305" stroke="#D5DED3" stroke-width="1"/>
+    <!-- Main Paved Walkway (Vertical) -->
+    <rect x="286" y="34" width="28" height="332" fill="#E5DFD2" stroke="#C7C1B2" stroke-width="1"/>
+    <line x1="300" y1="38" x2="300" y2="358" stroke="#BCB6A7" stroke-width="1.2" stroke-dasharray="5 5"/>
+    <!-- Cross Walkway (Horizontal) -->
+    <rect x="36" y="191" width="528" height="20" fill="#E5DFD2" stroke="#C7C1B2" stroke-width="0.8"/>
+    <text x="495" y="204" text-anchor="middle" font-size="8.5" font-weight="600" fill="#6F766C" letter-spacing="0.06em">${state.lang === "ur" ? "مین پگڈنڈی" : "CROSS WALKWAY"}</text>
+    <!-- Landmarks -->
+    <g>
+      <rect x="234" y="310" width="26" height="26" rx="5" fill="#2F5D50" stroke="#fff" stroke-width="1.4"/>
+      <text x="247" y="328" text-anchor="middle" font-size="13" fill="#fff">🕌</text>
+      <text x="247" y="348" text-anchor="middle" font-size="9" font-weight="600" fill="#224238">${state.lang === "ur" ? "مسجد" : "Mosque"}</text>
+    </g>
+    <g>
+      <circle cx="150" cy="112" r="21" fill="#5D8463" opacity="0.26"/>
+      <circle cx="150" cy="112" r="10" fill="#466F4D"/>
+      <text x="150" y="144" text-anchor="middle" font-size="9" font-weight="600" fill="#2A442E">${state.lang === "ur" ? "نیم کا درخت" : "Neem Tree"}</text>
+    </g>
+    <g>
+      <circle cx="458" cy="126" r="11" fill="#2B6CB0" stroke="#fff" stroke-width="1.5"/>
+      <text x="458" y="130" text-anchor="middle" font-size="10" fill="#fff">💧</text>
+      <text x="458" y="150" text-anchor="middle" font-size="9" font-weight="600" fill="#1E4A7A">${state.lang === "ur" ? "پانی کا نل" : "Water Tap"}</text>
+    </g>
+    <!-- Main Gate -->
+    <rect x="272" y="358" width="56" height="20" rx="5" fill="#182520"/>
+    <text x="300" y="372" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">${state.lang === "ur" ? "گیٹ" : "GATE"}</text>
   `;
+
+  // Draw proper walking route from Gate/User dot to selected grave
+  const pill = document.getElementById("routeInfoPill");
+  const gDirBtn = document.getElementById("btnGoogleDir");
+
+  if (sel) {
+    const targetPt = latLngToSvg(sel.lat, sel.lng, sel.cemetery_slug_out);
+    const route = buildWalkwayRoute(state.userSvgPos, targetPt);
+    const polyPts = route.points.map((p) => `${p.x},${p.y}`).join(" ");
+    const walkMin = Math.max(1, Math.round(route.meters / 75));
+
+    // White halo + crisp animated blue walking route
+    s += `<polyline points="${polyPts}" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>`;
+    s += `<polyline class="route-animated" points="${polyPts}" fill="none" stroke="#2563EB" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#routeArrow)"/>`;
+
+    // Turn junction dots along the route
+    for (let i = 1; i < route.points.length - 1; i++) {
+      s += `<circle cx="${route.points[i].x}" cy="${route.points[i].y}" r="4.2" fill="#FFFFFF" stroke="#2563EB" stroke-width="2"/>`;
+    }
+
+    // Distance pill overlay
+    pill.classList.add("show");
+    pill.textContent = state.lang === "ur"
+      ? `🚶 فاصلہ: ${route.meters} میٹر (~${walkMin} منٹ) · ${sel.deceased_name_ur || sel.deceased_name_en}`
+      : `🚶 ${route.meters} m (~${walkMin} min walk) → ${sel.deceased_name_en}`;
+
+    // Real Google Maps walking directions button
+    gDirBtn.style.display = "inline-flex";
+    gDirBtn.href = `https://www.google.com/maps/dir/?api=1&destination=${sel.lat},${sel.lng}&travelmode=walking`;
+    gDirBtn.textContent = state.lang === "ur" ? "گوگل میپس راستہ ↗" : "Directions ↗";
+  } else {
+    pill.classList.remove("show");
+    gDirBtn.style.display = "none";
+  }
+
+  // Grave pins
   for (const g of pins) {
     const pt = latLngToSvg(g.lat, g.lng, g.cemetery_slug_out);
-    const isSel = g.id === state.selectedId;
+    const isSel = sel && g.id === sel.id;
     const isMine = state.user && g.submitted_by === state.user.id;
     s += `<g class="pin" data-pin="${g.id}" style="cursor:pointer" transform="translate(${pt.x}, ${pt.y})">
-      ${isSel ? `<circle r="20" fill="rgba(180,62,56,0.18)"/>` : ""}
+      ${isSel ? `<circle r="21" fill="rgba(180,62,56,0.18)" stroke="#B43E38" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
       <circle r="${isSel ? 9.5 : 7.5}" fill="${isSel ? "#B43E38" : isMine ? "#1F6F54" : "#2F5D50"}" stroke="#fff" stroke-width="2"/>
-      <text y="-13" text-anchor="middle" font-size="10.5" font-weight="700" fill="#182520" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">${g.deceased_name_en.split(" ").slice(0,2).join(" ")}</text>
+      <text y="-14" text-anchor="middle" font-size="10.5" font-weight="700" fill="#182520" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">${g.deceased_name_en.split(" ").slice(0, 2).join(" ")}</text>
     </g>`;
   }
+
+  // Draggable starting location ("You / Gate") blue dot
+  s += `
+    <g id="youDot" style="cursor:grab" transform="translate(${state.userSvgPos.x}, ${state.userSvgPos.y})">
+      <circle r="15" fill="rgba(37,99,235,0.20)"/>
+      <circle r="7.5" fill="#2563EB" stroke="#FFFFFF" stroke-width="2.5"/>
+      <text y="-13" text-anchor="middle" font-size="9" font-weight="700" fill="#1D4ED8" style="paint-order:stroke;stroke:#fff;stroke-width:2.5px;">${state.lang === "ur" ? "آپ" : "YOU"}</text>
+    </g>
+  `;
+
   svg.innerHTML = s;
   svg.querySelectorAll(".pin").forEach((el) => {
-    el.onclick = (e) => { e.stopPropagation(); state.selectedId = el.dataset.pin; renderResults(); renderMap(); };
+    el.onclick = (e) => {
+      e.stopPropagation();
+      state.selectedId = el.dataset.pin;
+      renderResults();
+      renderMap();
+    };
   });
-  const sel = state.graves.find((g) => g.id === state.selectedId);
-  document.getElementById("selectedGraveFoot").textContent = sel ? `${sel.deceased_name_en} · ${sel.lat.toFixed(5)}, ${sel.lng.toFixed(5)}` : `${pins.length} pins in ${cem.name_en}`;
+
+  document.getElementById("selectedGraveFoot").textContent = sel
+    ? `${sel.deceased_name_en} · ${sel.lat.toFixed(5)}, ${sel.lng.toFixed(5)}`
+    : `${pins.length} pins in ${cem.name_en}`;
 }
 
 function startAddGraveFlow(prefillName = "", spot = null) {
@@ -709,10 +843,33 @@ document.getElementById("btnMineChip").onclick = () => { state.mineOnly = !state
 document.getElementById("btnAddTopMap").onclick = () => startAddGraveFlow(state.query.trim());
 document.getElementById("btnAddMobile").onclick = () => startAddGraveFlow(state.query.trim());
 
-document.getElementById("mapSvg").addEventListener("click", (e) => {
-  const svg = document.getElementById("mapSvg");
-  const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-  const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+let draggingYou = false;
+let didDragYou = false;
+const mapSvgEl = document.getElementById("mapSvg");
+function clientToMapPt(clientX, clientY) {
+  const pt = mapSvgEl.createSVGPoint(); pt.x = clientX; pt.y = clientY;
+  return pt.matrixTransform(mapSvgEl.getScreenCTM().inverse());
+}
+mapSvgEl.addEventListener("pointerdown", (e) => {
+  if (e.target.closest("#youDot")) {
+    draggingYou = true;
+    didDragYou = false;
+    mapSvgEl.setPointerCapture(e.pointerId);
+  }
+});
+mapSvgEl.addEventListener("pointermove", (e) => {
+  if (!draggingYou) return;
+  didDragYou = true;
+  const p = clientToMapPt(e.clientX, e.clientY);
+  state.userSvgPos = { x: Math.max(42, Math.min(558, p.x)), y: Math.max(42, Math.min(356, p.y)) };
+  renderMap();
+});
+window.addEventListener("pointerup", () => { draggingYou = false; });
+
+mapSvgEl.addEventListener("click", (e) => {
+  if (didDragYou) { didDragYou = false; return; }
+  if (e.target.closest("#youDot")) return;
+  const p = clientToMapPt(e.clientX, e.clientY);
   startAddGraveFlow(state.query.trim(), svgToLatLng(p.x, p.y, state.mapCem));
 });
 
