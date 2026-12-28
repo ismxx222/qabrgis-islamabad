@@ -205,7 +205,7 @@
 
     <div class="search-box">
       <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input class="search-input" id="searchInput" type="search" autocomplete="off" placeholder="Search name (e.g. Naseem, نسیم اللہ, Aslam)..." />
+      <input class="search-input" id="searchInput" type="search" autocomplete="off" placeholder="Search name, Plot No. (e.g. Plot 14), or Serial No..." />
       <button class="clear-btn" id="btnClearSearch" type="button" aria-label="Clear search">✕</button>
     </div>
 
@@ -213,6 +213,8 @@
       <div class="chips" id="cemChips"></div>
       <div class="chips">
         <button class="chip chip-try" data-try="Naseem" type="button">Try: Naseem</button>
+        <button class="chip chip-try" data-try="Plot 14" type="button">Try: Plot 14</button>
+        <button class="chip chip-try" data-try="4812" type="button">Try: 4812</button>
         <button class="chip chip-try" data-try="نسیم اللہ" type="button">تجربہ: نسیم اللہ</button>
         <button class="chip" id="btnMineChip" type="button" style="display:none" data-i18n="myGraves">My Graves</button>
       </div>
@@ -325,6 +327,16 @@
           <input class="input" id="gfYear" type="number" min="1900" max="2026" placeholder="2016" />
         </div>
       </div>
+      <div class="two-col">
+        <div>
+          <label class="field-label" for="gfPlotNo" data-i18n="plotNoLbl">Plot No. (Block / Plot)</label>
+          <input class="input" id="gfPlotNo" placeholder="e.g. Block B04 - Plot 14" />
+        </div>
+        <div>
+          <label class="field-label" for="gfSerialNo" data-i18n="serialNoLbl">Grave / Serial No.</label>
+          <input class="input" id="gfSerialNo" placeholder="e.g. H11-2019-4812" />
+        </div>
+      </div>
       <div>
         <label class="field-label" for="gfNote" data-i18n="noteLbl">Landmark / Directions</label>
         <textarea class="textarea" id="gfNote" rows="2" placeholder="e.g. 3rd row behind neem tree, near paved path"></textarea>
@@ -349,14 +361,16 @@ const I18N = {
     title: "QabrGIS Islamabad", signInBtn: "Sign In", signOutBtn: "Sign Out",
     heroTitle: "Find a loved one's grave in Islamabad",
     heroSub: "Live search across all cemeteries — no login needed to search.",
-    searchPh: "Search name (e.g. Naseem, نسیم اللہ, Aslam)...",
+    searchPh: "Search name, Plot No. (e.g. Plot 14), or Serial No...",
     allCems: "All Qabristans", myGraves: "My Graves", resultsHeading: "Matching Graves",
     tapMapHint: "Tap map to pin a new grave", addGraveBtn: "+ Add Grave",
     authTitle: "Sign In / Sign Up", signInTab: "Sign In", signUpTab: "Sign Up",
     fullNameLbl: "Full Name", emailLbl: "Email", passwordLbl: "Password",
     addGraveTitle: "Add Grave", editGraveTitle: "Edit My Grave", qabristanLbl: "Qabristan *",
     spotLbl: "GPS Coordinates", nameEnLbl: "Name (English) *", nameUrLbl: "Name (Urdu)",
-    fatherLbl: "Father / Husband Name", yearLbl: "Death Year", noteLbl: "Landmark / Directions",
+    fatherLbl: "Father / Husband Name", yearLbl: "Death Year",
+    plotNoLbl: "Plot No. (Block / Plot)", serialNoLbl: "Grave / Serial No.",
+    noteLbl: "Landmark / Directions",
     cancel: "Cancel", saveGrave: "Save Grave", updateGrave: "Save Changes",
     locateBtn: "Show on Map", shareBtn: "Share", editBtn: "Edit", removeBtn: "Remove",
     addedByYou: "Added by you", fatherPrefix: "S/O · W/O",
@@ -370,14 +384,16 @@ const I18N = {
     title: "قبر جی آئی ایس اسلام آباد", signInBtn: "سائن ان", signOutBtn: "سائن آؤٹ",
     heroTitle: "اسلام آباد میں اپنے پیاروں کی قبر تلاش کریں",
     heroSub: "لائیو ڈیٹا بیس سے تمام قبرستانوں میں تلاش کریں — سرچ کے لیے لاگ اِن ضروری نہیں۔",
-    searchPh: "نام لکھیں (مثلاً: نسیم، نسیم اللہ، اسلم)...",
+    searchPh: "نام، پلاٹ نمبر (مثلاً Plot 14) یا سیریل نمبر لکھیں...",
     allCems: "تمام قبرستان", myGraves: "میری قبریں", resultsHeading: "ملتے جلتے نام",
     tapMapHint: "نئی قبر کے لیے نقشے پر ٹیپ کریں", addGraveBtn: "+ قبر شامل کریں",
     authTitle: "سائن ان / سائن اپ", signInTab: "سائن ان", signUpTab: "سائن اپ",
     fullNameLbl: "پورا نام", emailLbl: "ای میل", passwordLbl: "پاس ورڈ",
     addGraveTitle: "نئی قبر شامل کریں", editGraveTitle: "اپنی قبر میں تبدیلی کریں", qabristanLbl: "قبرستان منتخب کریں *",
     spotLbl: "جی پی ایس لوکیشن", nameEnLbl: "نام (انگلش) *", nameUrLbl: "نام (اردو)",
-    fatherLbl: "والد یا شوہر کا نام", yearLbl: "سالِ وفات", noteLbl: "ارد گرد کی نشانی",
+    fatherLbl: "والد یا شوہر کا نام", yearLbl: "سالِ وفات",
+    plotNoLbl: "پلاٹ نمبر (بلاک / پلاٹ)", serialNoLbl: "قبر / سیریل نمبر",
+    noteLbl: "ارد گرد کی نشانی",
     cancel: "منسوخ", saveGrave: "محفوظ کریں", updateGrave: "تبدیلی محفوظ کریں",
     locateBtn: "نقشے پر دیکھیں", shareBtn: "شیئر", editBtn: "ترمیم", removeBtn: "ہٹائیں",
     addedByYou: "آپ کی شامل کردہ", fatherPrefix: "ولد / زوجہ",
@@ -545,6 +561,11 @@ function renderResults() {
           <span>·</span>
           <span><strong>${g.death_year || "—"}</strong></span>
         </div>
+        ${(g.plot_no || g.serial_no) ? `
+        <div class="gc-meta" style="gap:6px;">
+          ${g.plot_no ? `<span class="cem-badge" style="background:#E4EFEA;color:#2F5D50;font-family:monospace;">📍 ${g.plot_no}</span>` : ""}
+          ${g.serial_no ? `<span class="cem-badge" style="font-family:monospace;"># ${g.serial_no}</span>` : ""}
+        </div>` : ""}
         ${g.landmark_hint ? `<div class="gc-note">${g.landmark_hint}</div>` : ""}
         <div class="gc-actions">
           <div style="display:flex;gap:6px;">
@@ -805,6 +826,8 @@ function openAddGraveModal(prefillName = "", spot, cemSlug) {
   else { document.getElementById("gfNameEn").value = prefillName; document.getElementById("gfNameUr").value = ""; }
   document.getElementById("gfFather").value = "";
   document.getElementById("gfYear").value = "";
+  document.getElementById("gfPlotNo").value = "";
+  document.getElementById("gfSerialNo").value = "";
   document.getElementById("gfNote").value = "";
   document.getElementById("gfCoordText").textContent = `${spot.lat}, ${spot.lng}`;
   document.getElementById("graveModal").classList.add("open");
@@ -821,6 +844,8 @@ function openEditGraveModal(g) {
   document.getElementById("gfNameUr").value = g.deceased_name_ur || "";
   document.getElementById("gfFather").value = g.father_or_husband_name || "";
   document.getElementById("gfYear").value = g.death_year || "";
+  document.getElementById("gfPlotNo").value = g.plot_no || "";
+  document.getElementById("gfSerialNo").value = g.serial_no || "";
   document.getElementById("gfNote").value = g.landmark_hint || "";
   document.getElementById("gfCoordText").textContent = `${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`;
   document.getElementById("graveModal").classList.add("open");
@@ -953,6 +978,8 @@ document.getElementById("graveForm").addEventListener("submit", async (e) => {
     deceased_name_ur: document.getElementById("gfNameUr").value.trim() || null,
     father_or_husband_name: document.getElementById("gfFather").value.trim() || null,
     death_year: parseInt(document.getElementById("gfYear").value, 10) || null,
+    plot_no: document.getElementById("gfPlotNo").value.trim() || null,
+    serial_no: document.getElementById("gfSerialNo").value.trim() || null,
     landmark_notes_en: document.getElementById("gfNote").value.trim() || null,
     landmark_notes_ur: document.getElementById("gfNote").value.trim() || null
   };
