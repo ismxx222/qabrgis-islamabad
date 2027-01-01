@@ -720,23 +720,72 @@ function renderMap() {
   if (sel) {
     const targetPt = latLngToSvg(sel.lat, sel.lng, sel.cemetery_slug_out);
     const route = buildWalkwayRoute(state.userSvgPos, targetPt);
-    const polyPts = route.points.map((p) => `${p.x},${p.y}`).join(" ");
     const walkMin = Math.max(1, Math.round(route.meters / 75));
 
+    // Pull final endpoint back by 15px so arrowhead sits cleanly OUTSIDE the red grave circle
+    const drawPts = route.points.map((p) => ({ x: p.x, y: p.y }));
+    if (drawPts.length >= 2) {
+      const a = drawPts[drawPts.length - 2];
+      const b = drawPts[drawPts.length - 1];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen > 18) {
+        drawPts[drawPts.length - 1] = {
+          x: b.x - ((b.x - a.x) / segLen) * 15,
+          y: b.y - ((b.y - a.y) / segLen) * 15,
+        };
+      }
+    }
+    const polyPts = drawPts.map((p) => `${p.x},${p.y}`).join(" ");
+
     // White halo + crisp animated blue walking route
-    s += `<polyline points="${polyPts}" fill="none" stroke="#FFFFFF" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.92"/>`;
-    s += `<polyline class="route-animated" points="${polyPts}" fill="none" stroke="#2563EB" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#routeArrow)"/>`;
+    s += `<polyline points="${polyPts}" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>`;
+    s += `<polyline class="route-animated" points="${polyPts}" fill="none" stroke="#2563EB" stroke-width="4" stroke-dasharray="8 6" stroke-linecap="round" stroke-linejoin="round"/>`;
 
     // Turn junction dots along the route
     for (let i = 1; i < route.points.length - 1; i++) {
-      s += `<circle cx="${route.points[i].x}" cy="${route.points[i].y}" r="4.2" fill="#FFFFFF" stroke="#2563EB" stroke-width="2"/>`;
+      s += `<circle cx="${route.points[i].x}" cy="${route.points[i].y}" r="4.5" fill="#FFFFFF" stroke="#2563EB" stroke-width="2.2"/>`;
     }
+
+    // Clear rotated direction arrows along every segment + final arrow right before the grave pin
+    for (let i = 1; i < drawPts.length; i++) {
+      const a = drawPts[i - 1];
+      const b = drawPts[i];
+      const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+      if (segLen < 22) continue;
+      const angleDeg = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+      const mx = (a.x + b.x) / 2;
+      const my = (a.y + b.y) / 2;
+      s += `<g transform="translate(${mx},${my}) rotate(${angleDeg})">
+        <path d="M-7,-6 L7,0 L-7,6 L-3.5,0 Z" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.3" stroke-linejoin="round"/>
+      </g>`;
+      // Extra arrow at the end of the last segment pointing straight at the grave
+      if (i === drawPts.length - 1) {
+        s += `<g transform="translate(${b.x},${b.y}) rotate(${angleDeg})">
+          <path d="M-9,-7.5 L7,0 L-9,7.5 L-4.5,0 Z" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>
+        </g>`;
+      }
+    }
+
+    // Live Compass Bearing Arrow (top-right inside map) pointing directly from YOU -> Grave
+    const dx = targetPt.x - state.userSvgPos.x;
+    const dy = targetPt.y - state.userSvgPos.y;
+    const bearingDeg = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+    const card = dirs[Math.round(bearingDeg / 45) % 8];
+    s += `<g transform="translate(552, 62)">
+      <circle r="24" fill="rgba(24,37,32,0.9)" stroke="rgba(255,255,255,0.4)" stroke-width="1.5"/>
+      <text y="-15" text-anchor="middle" font-size="7.5" font-weight="700" fill="rgba(255,255,255,0.65)">N</text>
+      <g transform="rotate(${bearingDeg})">
+        <path d="M0,-12 L6,7 L0,3 L-6,7 Z" fill="#6CE0B0"/>
+      </g>
+      <text y="34" text-anchor="middle" font-size="9" font-weight="700" fill="#182520" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">${card} ${Math.round(bearingDeg)}°</text>
+    </g>`;
 
     // Distance pill overlay
     pill.classList.add("show");
     pill.textContent = state.lang === "ur"
-      ? `🚶 فاصلہ: ${route.meters} میٹر (~${walkMin} منٹ) · ${sel.deceased_name_ur || sel.deceased_name_en}`
-      : `🚶 ${route.meters} m (~${walkMin} min walk) → ${sel.deceased_name_en}`;
+      ? `🚶 فاصلہ: ${route.meters} میٹر (~${walkMin} منٹ) · ${card} · ${sel.deceased_name_ur || sel.deceased_name_en}`
+      : `🚶 ${route.meters} m (~${walkMin} min) · ${card} → ${sel.deceased_name_en}`;
 
     // Real Google Maps walking directions button
     gDirBtn.style.display = "inline-flex";
@@ -753,8 +802,8 @@ function renderMap() {
     const isSel = sel && g.id === sel.id;
     const isMine = state.user && g.submitted_by === state.user.id;
     s += `<g class="pin" data-pin="${g.id}" style="cursor:pointer" transform="translate(${pt.x}, ${pt.y})">
-      ${isSel ? `<circle r="21" fill="rgba(180,62,56,0.18)" stroke="#B43E38" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
-      <circle r="${isSel ? 9.5 : 7.5}" fill="${isSel ? "#B43E38" : isMine ? "#1F6F54" : "#2F5D50"}" stroke="#fff" stroke-width="2"/>
+      ${isSel ? `<circle r="19" fill="rgba(180,62,56,0.16)" stroke="#B43E38" stroke-width="1" stroke-dasharray="3 3"/>` : ""}
+      <circle r="${isSel ? 9 : 7.5}" fill="${isSel ? "#B43E38" : isMine ? "#1F6F54" : "#2F5D50"}" stroke="#fff" stroke-width="2"/>
       <text y="-14" text-anchor="middle" font-size="10.5" font-weight="700" fill="#182520" style="paint-order:stroke;stroke:#fff;stroke-width:3px;">${g.deceased_name_en.split(" ").slice(0, 2).join(" ")}</text>
     </g>`;
   }
